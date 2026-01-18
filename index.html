@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RTTTL Studio</title>
+    <style>
+        :root {
+            --bg: #121212; --panel: #1e1e1e; --text: #fff; --accent: #3498db; --border: #333; --grid-bg: #1a1a1a; --grid-line: #2a2a2a;
+            --sidebar: #16212c; --sidebar-text: #85c1e9; --input-bg: #2d2d2d; --btn-history: #455a64;
+        }
+        body.light-mode {
+            --bg: #f5f5f5; --panel: #ffffff; --text: #333; --accent: #2980b9; --border: #ddd; --grid-bg: #ffffff; --grid-line: #e0e0e0;
+            --sidebar: #d6eaf8; --sidebar-text: #2980b9; --input-bg: #eee; --btn-history: #cfd8dc;
+        }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); padding: 15px; overflow: hidden; height: 100vh; display: flex; flex-direction: column; margin: 0; box-sizing: border-box; }
+        
+        .app-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .app-title { font-size: 18px; font-weight: bold; letter-spacing: 1px; color: var(--accent); }
+        .theme-switch { position: relative; display: inline-block; width: 50px; height: 24px; }
+        .theme-switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #333; transition: .4s; border-radius: 34px; border: 1px solid var(--border); }
+        .slider:before { position: absolute; content: "🌙"; display: flex; align-items: center; justify-content: center; font-size: 12px; height: 18px; width: 18px; left: 3px; bottom: 2px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(25px); content: "☀️"; }
+
+        .panel { background: var(--panel); padding: 12px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 10px; }
+        .row { display: flex; gap: 15px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+        .mod-group { display: flex; flex-direction: column; gap: 4px; }
+        .mod-group label { font-size: 10px; color: #888; text-transform: uppercase; font-weight: bold; }
+        
+        input, select, textarea { background: var(--input-bg); color: var(--text); border: 1px solid var(--border); padding: 6px; border-radius: 4px; font-weight: bold; }
+        
+        .song-select-row { background: rgba(52, 152, 219, 0.1); border-left: 4px solid var(--accent); padding: 10px; border-radius: 4px; margin-bottom: 12px; display: flex; gap: 10px; align-items: center; }
+        
+        .io-container { display: flex; gap: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 4px; padding: 6px; align-items: center; }
+        .io-text { flex: 1; border: none; color: var(--accent); font-family: 'Courier New', monospace; font-size: 13px; height: 42px; resize: none; outline: none; background: transparent; line-height: 1.4; word-break: break-all; }
+        .action-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+
+        button { cursor: pointer; border: none; font-weight: bold; border-radius: 4px; padding: 7px 14px; font-size: 11px; transition: 0.2s; display: flex; align-items: center; justify-content: center; }
+        .btn-play { background: #2ecc71; color: #000; font-size: 16px; width: 75px; height: 32px; }
+        .btn-stop { background: #e74c3c; color: #000; font-size: 24px; width: 75px; height: 32px; font-weight: 900; }
+        .btn-history { background: var(--btn-history); color: var(--text); padding: 4px 10px; font-size: 18px; width: 45px; border: 1px solid var(--border); }
+
+        .placement-bar { background: var(--accent); color: white; padding: 6px 15px; border-radius: 6px 6px 0 0; display: flex; gap: 10px; align-items: center; border: 1px solid var(--border); flex-shrink: 0; }
+        
+        #editor-wrapper { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+        #editor-outer { position: relative; border: 1px solid var(--border); background: var(--grid-bg); flex: 1; overflow: hidden; border-radius: 0 0 6px 6px; }
+        #editor-container { overflow: auto; height: 100%; width: 100%; position: relative; scroll-behavior: auto; }
+        
+        /* Stationary Playhead Fix */
+        #playhead-static { 
+            position: absolute; top: 0; left: 300px; width: 2px; height: calc(100% - 15px);
+            background: #f1c40f; box-shadow: 0 0 10px #f1c40f; z-index: 1000; pointer-events: none; 
+        }
+        
+        #piano-roll { display: grid; position: relative; width: max-content; }
+        .cell { border: 0.1px solid var(--grid-line); box-sizing: border-box; }
+        .playable:hover { background: rgba(52, 152, 219, 0.3) !important; cursor: crosshair; }
+
+        .note-label { 
+            width: 60px !important; background: var(--sidebar) !important; color: var(--sidebar-text);
+            position: sticky; left: 0; z-index: 600; font-size: 10px; font-weight: bold;
+            display: flex; align-items: center; padding-left: 8px; border-right: 3px solid var(--accent) !important; 
+        }
+
+        .active { background: #27ae60 !important; border: 1px solid #fff; position: relative; z-index: 2; }
+        .active-dot::after { content: '.'; position: absolute; right: 2px; bottom: -2px; color: white; font-weight: bold; font-size: 16px; }
+        .playing { background: #f1c40f !important; box-shadow: 0 0 10px #f1c40f; z-index: 5; }
+        .black-key { background: rgba(0,0,0,0.15); }
+        .metro-indicator { width: 10px; height: 10px; border-radius: 50%; background: #555; display: inline-block; margin-left: 5px; }
+        .metro-indicator.on { background: #f1c40f; transform: scale(1.2); }
+        
+        #contextMenu { position: absolute; background: var(--panel); border: 2px solid var(--accent); border-radius: 6px; padding: 8px; display: none; z-index: 2000; min-width: 180px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+        #contextMenu .menu-header { font-weight: bold; color: var(--accent); margin-bottom: 6px; font-size: 11px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+        #contextMenu .menu-item { padding: 6px 8px; cursor: pointer; border-radius: 4px; font-size: 11px; margin: 2px 0; }
+        #contextMenu .menu-item:hover { background: var(--accent); color: white; }
+        #contextMenu .menu-divider { height: 1px; background: var(--border); margin: 4px 0; }
+    </style>
+</head>
+<body onkeydown="handleKeys(event)">
+
+<div class="app-header">
+    <div class="app-title">RTTTL STUDIO</div>
+    <div style="display: flex; align-items: center; gap: 15px;">
+        <span id="saveStatus" style="font-size: 10px; color: #2ecc71; font-weight: bold; opacity: 0; transition: 0.5s;">SAVED ✓</span>
+        <label class="theme-switch" title="Toggle Light/Dark Mode"><input type="checkbox" id="themeSlider" onchange="toggleTheme()"><span class="slider"></span></label>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="song-select-row">
+        <div class="mod-group" style="flex: 1;"><label>🔎 Search Examples</label><input type="text" id="songSearch" placeholder="Type to filter..." oninput="filterSongs()" title="Filter the song library by name"></div>
+        <div class="mod-group" style="flex: 2;"><label>✨ Select Song</label><select id="exampleSongs" onchange="loadExampleSong()" title="Choose a pre-made song to load into the grid"></select></div>
+    </div>
+
+    <div class="mod-group" style="margin-bottom: 12px;">
+        <label>1. Import RTTTL</label>
+        <div class="io-container">
+            <textarea id="rtttlInput" class="io-text" placeholder="Paste RTTTL string here..." title="Paste an RTTTL code string here to load it"></textarea>
+            <div class="action-btns">
+                <button style="background:#555; color:white;" onclick="parseTextToGrid()" title="Parse the text in the box above into the editor grid">LOAD</button>
+                <button style="background:#444; color:white;" onclick="document.getElementById('fileInput').click()" title="Open a .txt file containing RTTTL">FILE</button>
+                <input type="file" id="fileInput" style="display:none" accept=".txt" onchange="loadFile(event)">
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="mod-group"><label>Controls</label>
+            <div style="display: flex; gap: 5px;">
+                <button class="btn-play" onclick="togglePlay()" title="Play / Pause (Spacebar)">▶ / II</button>
+                <button class="btn-stop" onclick="stopMelody()" title="Stop and reset playhead (Esc)">■</button>
+            </div>
+        </div>
+        <div class="mod-group"><label>Speed: <span id="speedVal" style="color:var(--accent)">1.0x</span></label>
+            <input type="range" id="speedRate" min="0.25" max="2" step="0.25" value="1" style="width: 100px;" oninput="updateSpeedLabel()" title="Adjust playback speed multiplier">
+        </div>
+        <div class="mod-group"><label>Vol</label><input type="range" id="masterVol" min="0" max="0.3" step="0.01" value="0.05" style="width: 80px;" oninput="updateLiveVolume()" title="Master volume control"></div>
+        <div class="mod-group" style="flex-direction: row; align-items: center; gap: 5px; padding-bottom: 5px;"><input type="checkbox" id="loopCheck" checked title="Loop song automatically"><label>Loop</label></div>
+    </div>
+
+    <div class="row" style="margin-bottom: 5px;">
+        <div class="mod-group"><label>Name</label><input type="text" id="songName" value="MySong" maxlength="10" oninput="updateRTTTLString()" title="The RTTTL internal name (max 10 chars)"></div>
+        <div class="mod-group"><label>Dur</label><input type="number" id="defDur" value="16" style="width: 45px;" onchange="updateRTTTLString()" title="Default note duration"></div>
+        <div class="mod-group"><label>Oct</label><input type="number" id="defOct" value="5" style="width: 45px;" onchange="updateRTTTLString()" title="Default octave"></div>
+        <div class="mod-group"><label>BPM</label><input type="number" id="defBpm" value="160" style="width: 55px;" oninput="updateBPM()" title="Beats Per Minute"></div>
+    </div>
+
+    <div class="mod-group">
+        <label>RTTTL Output</label>
+        <div class="io-container">
+            <textarea id="updatedString" class="io-text" readonly title="The generated RTTTL code based on your grid notes"></textarea>
+            <div class="action-btns">
+                <button style="background:var(--accent); color:white;" onclick="copyString()" title="Copy RTTTL string to clipboard">COPY</button>
+                <button id="shareBtn" style="background:#8e44ad; color:white;" onclick="shareRTTTL()" title="Share / Copy RTTTL">SHARE</button>
+                <button style="background:#9b59b6; color:white;" onclick="downloadFile()" title="Download as .txt file">FILE</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="editor-wrapper">
+    <div class="placement-bar">
+        <span style="font-size: 10px; font-weight: bold;">PLACEMENT:</span>
+        <div class="mod-group" style="flex-direction: row; align-items: center; gap: 5px;">
+            <label style="color: white;">Dur</label>
+            <select id="placeDur" style="background: rgba(255,255,255,0.2); color: white; border: none;" title="The duration of the next note you place">
+                <option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option>
+            </select>
+            <label style="color: white;">Dot</label><input type="checkbox" id="placeDot" title="Add a dot (1.5x length) to the next note">
+        </div>
+        <div style="height: 20px; width: 1px; background: rgba(255,255,255,0.2); margin: 0 5px;"></div>
+        <div class="mod-group" style="flex-direction: row; align-items: center; gap: 5px;">
+            <label style="color: white; font-size: 9px;">PREVIEW</label><input type="checkbox" id="hoverPreview" checked title="Play note sound when hovering over the grid">
+        </div>
+        <div class="mod-group" style="flex-direction: row; align-items: center; gap: 5px;">
+            <label style="color: white; font-size: 9px;">METRO</label><input type="checkbox" id="metroSound" title="Enable audible metronome click"><div id="metroDot" class="metro-indicator"></div>
+        </div>
+        <div style="display: flex; gap: 4px;">
+            <button class="btn-history" onclick="undo()" title="Undo (Ctrl+Z)">↩</button>
+            <button class="btn-history" onclick="redo()" title="Redo (Ctrl+Y)">↪</button>
+        </div>
+        <button id="eraseBtn" style="background: #e74c3c; color: white;" onclick="toggleEraser()" title="Toggle Eraser Mode (E)">ERASER: OFF</button>
+        <button style="background: #e67e22; color: white;" onclick="confirmClearGrid()" title="Completely wipe the current grid">CLEAR</button>
+        <div style="flex-grow: 1;"></div>
+        <button style="background: rgba(255,255,255,0.2); color: white;" onclick="changeZoom(-2)" title="Zoom Out (-)">-</button>
+        <button style="background: rgba(255,255,255,0.2); color: white;" onclick="changeZoom(2)" title="Zoom In (+)">+</button>
+    </div>
+    <div id="editor-outer">
+        <div id="playhead-static"></div>
+        <div id="editor-container">
+            <div id="piano-roll"></div>
+        </div>
+    </div>
+</div>
+
+<div id="contextMenu">
+    <div class="menu-header" id="menuHeader">Note Info</div>
+    <div class="menu-item" onclick="setNoteDuration(1)">Duration: 1 (Whole)</div>
+    <div class="menu-item" onclick="setNoteDuration(2)">Duration: 2 (Half)</div>
+    <div class="menu-item" onclick="setNoteDuration(4)">Duration: 4 (Quarter)</div>
+    <div class="menu-item" onclick="setNoteDuration(8)">Duration: 8 (Eighth)</div>
+    <div class="menu-item" onclick="setNoteDuration(16)">Duration: 16 (Sixteenth)</div>
+    <div class="menu-item" onclick="setNoteDuration(32)">Duration: 32</div>
+    <div class="menu-divider"></div>
+    <div class="menu-item" onclick="toggleNoteDot()">Toggle Dot</div>
+    <div class="menu-item" onclick="deleteNote()" style="color: #e74c3c;">Delete Note</div>
+</div>
+
+<script>
+const defaultSongs = `
+007:o=5,d=4,b=320:c,8d,8d,d,2d,c,c,c,c,8d#,8d#,2d#,d,d,d,c,8d,8d,d,2d,c,c,c,c,8d#,8d#,d#,2d#,d,c#,c,c6,1b.,g,f,1g.
+7Days:o=6,d=16,b=140:g#,d#,8a#5,g#,d#,8a#5,g#,d#,8a#5,g#,d#,8a#5,f,1p,g#,d#,8a#5,g#,d#,8a#5,g#,d#,8a#5,g#,d#,8a#5,f,1p,g#,d#,8c,g#,d#,8c,g#,d#,8c,g#,d#,8c,f,1p,g#,d#,8c,g#,d#,8c,g#,d#,8c,g#,d#,8c,f,1p,d#,c,8g#5,d#,c,8g#5,d#,c,8g#5,d#,c,8g#5,f,1p,d#,c,8g#5,d#,c,8g#5,d#,c,8g#5,d#,c,8g#5,f,1p,d#,c#,8a#5,d#,c#,8a#5,d#,c#,8a#5,d#,c#,8a#5,f,1p,d#,c#,8a#5,d#,c#,8a#5,d#,c#,8a#5,d#,c#,8a#5,f.
+Adams Family:o=5,d=8,b=160:c,4f,a,4f,c,4b4,2g,f,4e,g,4e,g4,4c,2f,c,4f,a,4f,c,4b4,2g,f,4e,c,4d,e,1f,c,d,e,f,1p,d,e,f#,g,1p,d,e,f#,g,4p,d,e,f#,g,4p,c,d,e,f
+`.trim().split('\n');
+let songLibrary = defaultSongs;
+
+fetch('songs.txt').then(r => r.text()).then(data => {
+    if(data.trim()) { songLibrary = data.trim().split('\n'); populateDropdown(songLibrary); }
+}).catch(() => {});
+
+let audioCtx, masterGain, animFrame, maxMelodyStep = 0, isPaused = false, pauseOffset = 0, startTime = 0, lastStep = -1;
+let eraserMode = false;
+const notes = ['B','A#','A','G#','G','F#','F','E','D#','D','C#','C'], octaves = [7, 6, 5, 4, 3], totalSteps = 600;
+let currentCellSize = 22, labelWidth = 60, gridData = {}, historyStack = [], redoStack = [];
+let contextMenuTarget = null;
+let previewCtx = null;
+let userInteracted = false;
+
+function init() {
+    const roll = document.getElementById('piano-roll'); roll.innerHTML = '';
+    octaves.forEach(oct => {
+        notes.forEach(note => {
+            const rowId = `${note}${oct}`;
+            const label = document.createElement('div'); label.className = `cell note-label ${note.includes('#') ? 'black-key' : ''}`; label.innerText = rowId;
+            roll.appendChild(label);
+            for(let i=0; i<totalSteps; i++) {
+                const cell = document.createElement('div'); cell.className = `cell playable ${note.includes('#') ? 'black-key' : ''}`;
+                cell.id = `c-${rowId}-${i}`; 
+                cell.onclick = () => { userInteracted = true; handleCellClick(rowId, i); }; 
+                cell.oncontextmenu = (e) => { e.preventDefault(); userInteracted = true; showContextMenu(e, rowId, i); };
+                cell.onmouseenter = () => { if(document.getElementById('hoverPreview').checked) playPreviewTone(getFreq(rowId), 0.05); };
+                roll.appendChild(cell);
+            }
+        });
+    });
+    renderGridSize(); populateDropdown(songLibrary); loadFromLocal(); loadFromURL();
+    document.addEventListener('click', () => { userInteracted = true; document.getElementById('contextMenu').style.display = 'none'; });
+}
+
+function handleKeys(e) {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    if (e.key === 'Escape') stopMelody();
+    if (e.key === 'e' || e.key === 'E') toggleEraser();
+    if (e.key === 'z' && e.ctrlKey) { e.preventDefault(); undo(); }
+    if (e.key === 'y' && e.ctrlKey) { e.preventDefault(); redo(); }
+    if (e.key === '=' || e.key === '+') changeZoom(2);
+    if (e.key === '-') changeZoom(-2);
+}
+
+function handleCellClick(rowId, step) {
+    if(eraserMode) {
+        const id = `c-${rowId}-${step}`;
+        if(gridData[id]) { saveHistory(); delete gridData[id]; updateNoteStyle(id); updateRTTTLString(); autoSave(); }
+    } else { toggle(rowId, step); }
+}
+
+function toggleEraser() {
+    eraserMode = !eraserMode;
+    document.getElementById('eraseBtn').innerText = `ERASER: ${eraserMode ? 'ON' : 'OFF'}`;
+    document.getElementById('editor-outer').classList.toggle('eraser-mode', eraserMode);
+}
+
+function populateDropdown(list) {
+    const dropdown = document.getElementById('exampleSongs');
+    dropdown.innerHTML = '<option value="">-- Select a Song --</option>';
+    list.forEach(line => {
+        const opt = document.createElement('option'); opt.value = line; opt.innerText = line.split(':')[0]; dropdown.appendChild(opt);
+    });
+}
+
+function filterSongs() {
+    const query = document.getElementById('songSearch').value.toLowerCase();
+    const filtered = songLibrary.filter(s => s.toLowerCase().includes(query)); 
+    populateDropdown(filtered);
+    if(query.length > 1 && filtered.length > 0) { 
+        document.getElementById('exampleSongs').selectedIndex = 1; 
+        document.getElementById('rtttlInput').value = filtered[0];
+    }
+}
+
+function loadExampleSong() { 
+    const v = document.getElementById('exampleSongs').value; 
+    if(v) { 
+        document.getElementById('rtttlInput').value = v; 
+    } 
+}
+
+function autoSave() {
+    const data = { gridData, songName: document.getElementById('songName').value, defDur: document.getElementById('defDur').value, defOct: document.getElementById('defOct').value, defBpm: document.getElementById('defBpm').value };
+    localStorage.setItem('rtttl_studio_autosave', JSON.stringify(data));
+    const status = document.getElementById('saveStatus'); status.style.opacity = 1; setTimeout(() => status.style.opacity = 0, 1500);
+}
+
+function loadFromLocal() {
+    const saved = localStorage.getItem('rtttl_studio_autosave');
+    if (saved) {
+        const data = JSON.parse(saved); gridData = data.gridData || {};
+        document.getElementById('songName').value = data.songName || 'MySong';
+        document.getElementById('defDur').value = data.defDur || 16;
+        document.getElementById('defOct').value = data.defOct || 5;
+        document.getElementById('defBpm').value = data.defBpm || 160;
+        redrawAll(scrollToFirstNote); updateRTTTLString();
+    }
+}
+
+function toggle(rowId, step) {
+    saveHistory();
+    const id = `c-${rowId}-${step}`;
+    if(gridData[id]) delete gridData[id];
+    else { gridData[id] = { dur: document.getElementById('placeDur').value, dot: document.getElementById('placeDot').checked }; playPreviewTone(getFreq(rowId), 0.15); }
+    updateNoteStyle(id); updateRTTTLString(); autoSave();
+}
+
+function redrawAll(callback) { 
+    document.querySelectorAll('.active').forEach(el => el.classList.remove('active', 'active-dot')); 
+    Object.keys(gridData).forEach(id => updateNoteStyle(id)); 
+    if(callback) requestAnimationFrame(() => requestAnimationFrame(callback));
+}
+function updateNoteStyle(id) {
+    const el = document.getElementById(id); if(!el) return;
+    if(!gridData[id]) { el.classList.remove('active', 'active-dot'); return; }
+    el.classList.add('active'); if(gridData[id].dot) el.classList.add('active-dot'); else el.classList.remove('active-dot');
+}
+
+function getFreq(name) {
+    const noteMap = {'C':0,'C#':1,'D':2,'D#':3,'E':4,'F':5,'F#':6,'G':7,'G#':8,'A':9,'A#':10,'B':11};
+    const res = name.match(/([A-G#]+)(\d)/); return 440 * Math.pow(2, (((parseInt(res[2]) + 1) * 12 + noteMap[res[1]]) - 69) / 12);
+}
+
+function playPreviewTone(freq, time) {
+    if(!userInteracted) return;
+    try {
+        if(!previewCtx || previewCtx.state === 'closed') {
+            previewCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if(previewCtx.state === 'suspended') {
+            previewCtx.resume();
+        }
+        const o = previewCtx.createOscillator(); const g = previewCtx.createGain();
+        o.type = 'square'; o.frequency.value = freq; g.gain.setValueAtTime(0.03, previewCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, previewCtx.currentTime + time);
+        o.connect(g); g.connect(previewCtx.destination); o.start(); o.stop(previewCtx.currentTime + time);
+    } catch(e) {}
+}
+
+function updateRTTTLString() {
+    let melodyParts = [], lastFound = 0;
+    const dDur = document.getElementById('defDur').value, dOct = document.getElementById('defOct').value;
+    for(let i=0; i<totalSteps; i++) {
+        let stepNotes = [];
+        octaves.forEach(oct => { notes.forEach(note => {
+            const d = gridData[`c-${note}${oct}-${i}`];
+            if(d) { stepNotes.push(`${d.dur}${note.toLowerCase()}${oct == dOct ? '' : oct}${d.dot ? '.' : ''}`); lastFound = i; }
+        });});
+        if(stepNotes.length > 0) melodyParts.push(stepNotes[0]);
+        else if (i < lastFound) melodyParts.push('p');
+    }
+    const rtttl = `${document.getElementById('songName').value}:d=${dDur},o=${dOct},b=${document.getElementById('defBpm').value}:${melodyParts.join(',')}`;
+    document.getElementById('updatedString').value = rtttl;
+    maxMelodyStep = lastFound;
+}
+
+function parseTextToGrid() {
+    const rawInput = document.getElementById('rtttlInput').value; if(!rawInput.includes(':')) return;
+    if(Object.keys(gridData).length > 0 && !confirm('Load this song? Current grid will be replaced.')) return;
+    saveHistory(); gridData = {}; redrawAll();
+    const parts = rawInput.split(':'); document.getElementById('songName').value = parts[0].trim();
+    const settings = parts[1].split(','); let dOct = 5, dDur = 8, dBpm = 160;
+    settings.forEach(s => { if(s.includes('o=')) dOct = parseInt(s.split('=')[1]); if(s.includes('d=')) dDur = parseInt(s.split('=')[1]); if(s.includes('b=')) dBpm = parseInt(s.split('=')[1]); });
+    document.getElementById('defDur').value = dDur; document.getElementById('defOct').value = dOct; document.getElementById('defBpm').value = dBpm;
+    let currentStep = 0;
+    parts[2].split(',').forEach(n => {
+        const m = n.trim().toLowerCase().match(/(\d+)?([a-p#]+)(\d+)?(\.)?/); if(!m) return;
+        let dur = parseInt(m[1] || dDur), note = m[2].toUpperCase(), oct = parseInt(m[3] || dOct), isDot = !!m[4];
+        if(note !== 'P') { const id = `c-${note}${oct}-${currentStep}`; gridData[id] = { dur, dot: isDot }; updateNoteStyle(id); }
+        currentStep += Math.round(16 / dur * (isDot ? 1.5 : 1));
+    });
+    updateRTTTLString(); autoSave(); 
+    redrawAll(scrollToFirstNote); 
+}
+
+function togglePlay() {
+    if (!audioCtx || audioCtx.state === 'closed') { pauseOffset = 0; playMelody(); }
+    else if (audioCtx.state === 'running') { isPaused = true; pauseOffset += audioCtx.currentTime - startTime; audioCtx.suspend(); cancelAnimationFrame(animFrame); }
+    else { isPaused = false; audioCtx.resume(); startTime = audioCtx.currentTime; render(); }
+}
+
+function playMelody() {
+    if(audioCtx) audioCtx.close();
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)(); masterGain = audioCtx.createGain();
+    masterGain.gain.value = parseFloat(document.getElementById('masterVol').value);
+    masterGain.connect(audioCtx.destination);
+    isPaused = false; startTime = audioCtx.currentTime;
+    const bpm = parseInt(document.getElementById('defBpm').value), speed = parseFloat(document.getElementById('speedRate').value);
+    const stepTime = (60 / bpm / 4) / speed;
+    Object.keys(gridData).forEach(key => {
+        const [_, rowId, step] = key.split('-'); const data = gridData[key];
+        const noteStart = parseInt(step) * stepTime;
+        if (noteStart >= pauseOffset) {
+            const schedTime = startTime + (noteStart - pauseOffset);
+            let duration = ((60/bpm*4/speed) / parseInt(data.dur)) * (data.dot ? 1.5 : 1);
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.type = 'square'; o.frequency.setValueAtTime(getFreq(rowId), schedTime);
+            g.gain.setValueAtTime(1, schedTime); g.gain.setValueAtTime(0, schedTime + duration - 0.005);
+            o.connect(g); g.connect(masterGain); o.start(schedTime); o.stop(schedTime + duration);
+        }
+    });
+    render();
+}
+
+function render() {
+    if (!audioCtx || isPaused) return;
+    const bpm = parseInt(document.getElementById('defBpm').value), speed = parseFloat(document.getElementById('speedRate').value);
+    const stepTime = (60 / bpm / 4) / speed;
+    const totalElapsed = pauseOffset + (audioCtx.currentTime - startTime);
+    const currentStep = Math.floor(totalElapsed / stepTime);
+    
+    // STATIONARY PLAYHEAD: Container scrolls relative to playhead at 300px
+    const scrollPos = (currentStep * currentCellSize) - 300 + labelWidth;
+    document.getElementById('editor-container').scrollLeft = scrollPos;
+
+    if(currentStep !== lastStep) {
+        if(currentStep % 4 === 0) {
+            document.getElementById('metroDot').classList.add('on');
+            if(document.getElementById('metroSound').checked) {
+                const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.frequency.value = 800; g.gain.setValueAtTime(0.05, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.05); o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.05);
+            }
+            setTimeout(() => { document.getElementById('metroDot').classList.remove('on'); }, 100);
+        }
+        document.querySelectorAll('.playing').forEach(el => el.classList.remove('playing'));
+        const playingNotes = [];
+        Object.keys(gridData).forEach(key => { 
+            if(key.endsWith(`-${currentStep}`)) {
+                const el = document.getElementById(key);
+                if(el) { el.classList.add('playing'); playingNotes.push(el); }
+            }
+        });
+        if(playingNotes.length > 0) {
+            playingNotes[0].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+        }
+        lastStep = currentStep;
+    }
+    if (currentStep > maxMelodyStep + 16) { if(document.getElementById('loopCheck').checked) { pauseOffset = 0; playMelody(); } else stopMelody(); return; }
+    animFrame = requestAnimationFrame(render);
+}
+
+function stopMelody() { if(audioCtx) audioCtx.close(); audioCtx = null; cancelAnimationFrame(animFrame); document.querySelectorAll('.playing').forEach(el => el.classList.remove('playing')); scrollToFirstNote(); }
+function updateLiveVolume() { if (masterGain) masterGain.gain.setTargetAtTime(parseFloat(document.getElementById('masterVol').value), audioCtx.currentTime, 0.02); }
+function updateSpeedLabel() { document.getElementById('speedVal').innerText = parseFloat(document.getElementById('speedRate').value).toFixed(1) + 'x'; }
+function updateBPM() { updateRTTTLString(); autoSave(); }
+function changeZoom(delta) { currentCellSize = Math.min(Math.max(currentCellSize + delta, 12), 50); renderGridSize(); }
+function renderGridSize() {
+    const roll = document.getElementById('piano-roll'); 
+    roll.style.gridTemplateColumns = `${labelWidth}px repeat(${totalSteps}, ${currentCellSize}px)`;
+    document.querySelectorAll('.cell').forEach(c => { c.style.width = currentCellSize + 'px'; c.style.height = currentCellSize + 'px'; });
+}
+function confirmClearGrid() { if (confirm("Clear grid?")) { saveHistory(); gridData = {}; redrawAll(); updateRTTTLString(); autoSave(); } }
+
+function scrollToFirstNote() {
+    const container = document.getElementById('editor-container');
+    if(Object.keys(gridData).length > 0) {
+        const firstNoteId = Object.keys(gridData)[0];
+        const firstNoteElement = document.getElementById(firstNoteId);
+        if(firstNoteElement) {
+            firstNoteElement.scrollIntoView({ block: 'center', inline: 'start', behavior: 'auto' });
+        }
+    } else {
+        container.scrollLeft = 0;
+        container.scrollTop = 0;
+    }
+}
+
+function saveHistory() { historyStack.push(JSON.stringify(gridData)); if(historyStack.length > 50) historyStack.shift(); redoStack = []; }
+function undo() { if(historyStack.length > 0) { redoStack.push(JSON.stringify(gridData)); gridData = JSON.parse(historyStack.pop()); redrawAll(); updateRTTTLString(); autoSave(); } }
+function redo() { if(redoStack.length > 0) { historyStack.push(JSON.stringify(gridData)); gridData = JSON.parse(redoStack.pop()); redrawAll(); updateRTTTLString(); autoSave(); } }
+function copyString() { const t = document.getElementById("updatedString"); t.select(); document.execCommand("copy"); }
+function downloadFile() { const blob = new Blob([document.getElementById('updatedString').value], { type: 'text/plain' }); const a = document.createElement('a'); a.download = `${document.getElementById('songName').value}.txt`; a.href = URL.createObjectURL(blob); a.click(); }
+function loadFile(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = (ev) => { document.getElementById('rtttlInput').value = ev.target.result; parseTextToGrid(); }; r.readAsText(f); }
+function toggleTheme() { document.body.classList.toggle('light-mode', document.getElementById('themeSlider').checked); }
+
+function shareRTTTL() {
+    const rtttlString = document.getElementById('updatedString').value;
+    const shareBtn = document.getElementById('shareBtn');
+    const encoded = btoa(rtttlString);
+    const shareURL = `${window.location.origin}${window.location.pathname}?s=${encoded}`;
+    navigator.clipboard.writeText(shareURL).then(() => {
+        const originalText = shareBtn.innerText;
+        shareBtn.innerText = 'COPIED!';
+        shareBtn.style.background = '#27ae60';
+        setTimeout(() => {
+            shareBtn.innerText = originalText;
+            shareBtn.style.background = '#8e44ad';
+        }, 2000);
+    }).catch(() => {
+        alert('Share URL: ' + shareURL);
+    });
+}
+
+function loadFromURL() {
+    const params = new URLSearchParams(window.location.search);
+    const encoded = params.get('s');
+    if(encoded) {
+        try {
+            const rtttl = atob(encoded);
+            document.getElementById('rtttlInput').value = rtttl;
+            parseTextToGrid();
+        } catch(e) {}
+    }
+}
+
+function showContextMenu(e, rowId, step) {
+    const id = `c-${rowId}-${step}`;
+    const menu = document.getElementById('contextMenu');
+    const data = gridData[id];
+    if(!data) return;
+    contextMenuTarget = id;
+    document.getElementById('menuHeader').innerText = `${rowId} - Dur: ${data.dur}${data.dot ? ' (Dotted)' : ''}`;
+    menu.style.left = e.pageX + 'px';
+    menu.style.top = e.pageY + 'px';
+    menu.style.display = 'block';
+}
+
+function setNoteDuration(dur) {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    saveHistory();
+    gridData[contextMenuTarget].dur = dur;
+    updateRTTTLString(); autoSave();
+    document.getElementById('contextMenu').style.display = 'none';
+}
+
+function toggleNoteDot() {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    saveHistory();
+    gridData[contextMenuTarget].dot = !gridData[contextMenuTarget].dot;
+    updateNoteStyle(contextMenuTarget);
+    updateRTTTLString(); autoSave();
+    document.getElementById('contextMenu').style.display = 'none';
+}
+
+function deleteNote() {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    saveHistory();
+    delete gridData[contextMenuTarget];
+    updateNoteStyle(contextMenuTarget);
+    updateRTTTLString(); autoSave();
+    document.getElementById('contextMenu').style.display = 'none';
+}
+
+init();
+</script>
+</body>
+</html>
